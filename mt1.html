@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>蒙地卡羅交易模擬器</title>
+    <!-- 載入外部的 Chart.js 畫圖套件 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; max-width: 900px; margin: auto; background-color: #f9f9f9; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .controls { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
+        .control-group { display: flex; flex-direction: column; }
+        input { padding: 8px; border: 1px solid #ccc; border-radius: 5px; width: 80px; font-size: 16px; }
+        button { padding: 10px 20px; font-size: 16px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #218838; }
+        h2 { color: #333; margin-top: 0; }
+        #mdd-result { color: #dc3545; font-weight: bold; font-size: 18px; margin-top: 15px; padding: 10px; background: #f8d7da; border-radius: 5px; display: inline-block;}
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>🎲 量化策略：蒙地卡羅壓力測試</h2>
+        <p>測試相同的策略在 10 個平行宇宙中的表現。可自由更改參數測試不同策略的抗壓性。</p>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>勝率 (%)</label>
+                <input type="number" id="winRate" value="61.8" step="0.1">
+            </div>
+            <div class="control-group">
+                <label>平均獲利 (%)</label>
+                <input type="number" id="avgWin" value="3.9" step="0.1">
+            </div>
+            <div class="control-group">
+                <label>平均虧損 (%)</label>
+                <input type="number" id="avgLoss" value="4.2" step="0.1">
+            </div>
+            <button onclick="runSimulation()">🚀 重新執行模擬</button>
+        </div>
+        <div id="mdd-result">等待模擬執行...</div>
+    </div>
+
+    <div class="card">
+        <canvas id="simulationChart"></canvas>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        function runSimulation() {
+            // 取得輸入數值
+            const winRate = parseFloat(document.getElementById('winRate').value) / 100;
+            const avgWin = parseFloat(document.getElementById('avgWin').value) / 100;
+            const avgLoss = parseFloat(document.getElementById('avgLoss').value) / 100;
+            const initialCapital = 1000000;
+            const numTrades = 100;
+            const numSims = 10;
+
+            let datasets = [];
+            let worstMdd = 0;
+            let labels = Array.from({length: numTrades + 1}, (_, i) => i);
+
+            // 執行 10 次模擬
+            for (let i = 0; i < numSims; i++) {
+                let capital = initialCapital;
+                let peak = capital;
+                let currentMdd = 0;
+                let data = [capital];
+
+                for (let t = 0; t < numTrades; t++) {
+                    if (Math.random() <= winRate) {
+                        capital *= (1 + avgWin);
+                    } else {
+                        capital *= (1 - avgLoss);
+                    }
+                    data.push(capital);
+
+                    // 計算最大回撤
+                    if (capital > peak) peak = capital;
+                    let drawdown = (peak - capital) / peak;
+                    if (drawdown > currentMdd) currentMdd = drawdown;
+                }
+                
+                if (currentMdd > worstMdd) worstMdd = currentMdd;
+
+                datasets.push({
+                    label: '交易員 ' + (i + 1),
+                    data: data,
+                    borderColor: `hsl(${Math.random() * 360}, 70%, 50%)`,
+                    borderWidth: 2,
+                    fill: false,
+                    pointRadius: 0,
+                    tension: 0.1
+                });
+            }
+
+            // 畫一條 100 萬的基準線
+            datasets.push({
+                label: '初始本金 (100萬)',
+                data: Array(numTrades + 1).fill(initialCapital),
+                borderColor: 'black',
+                borderWidth: 2,
+                borderDash: [5, 5],
+                fill: false,
+                pointRadius: 0
+            });
+
+            // 顯示最慘結果
+            document.getElementById('mdd-result').innerText = `⚠️ 10 個平行宇宙中，最慘烈的最大回撤 (MDD) 高達: -${(worstMdd * 100).toFixed(2)}%`;
+
+            // 繪製圖表
+            const ctx = document.getElementById('simulationChart').getContext('2d');
+            if (myChart) myChart.destroy(); // 避免圖表重疊
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: labels, datasets: datasets },
+                options: { 
+                    responsive: true, 
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { title: { display: true, text: '總資金曲線變化 (100 次交易)' } },
+                    scales: { y: { beginAtZero: false } }
+                }
+            });
+        }
+
+        // 開啟網頁時自動跑一次
+        window.onload = runSimulation;
+    </script>
+</body>
+</html>
