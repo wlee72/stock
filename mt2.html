@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>殘酷平行宇宙：蒙地卡羅交易模擬器</title>
+    <!-- 載入外部的 Chart.js 畫圖套件 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            padding: 20px; 
+            max-width: 1000px; 
+            margin: auto; 
+            background-color: #f0f2f5; 
+            color: #333;
+            line-height: 1.6;
+        }
+        .card { 
+            background: white; 
+            padding: 25px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08); 
+            margin-bottom: 20px; 
+        }
+        /* 故事區塊特別設計 */
+        .story-box {
+            background: #eef2ff;
+            border-left: 5px solid #4f46e5;
+            padding: 15px 20px;
+            border-radius: 0 8px 8px 0;
+            margin-bottom: 25px;
+        }
+        .story-box h3 { margin-top: 0; color: #3730a3; }
+        .highlight { font-weight: bold; color: #dc3545; }
+        
+        .controls { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-end; background: #fafafa; padding: 15px; border-radius: 8px; border: 1px solid #eee;}
+        .control-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 5px; color: #555; }
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; width: 90px; font-size: 16px; font-weight: bold;}
+        
+        button { 
+            padding: 12px 25px; 
+            font-size: 16px; 
+            background: #4f46e5; 
+            color: white; 
+            border: none; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            transition: background 0.3s;
+        }
+        button:hover { background: #4338ca; }
+        
+        #mdd-result { 
+            font-weight: bold; 
+            font-size: 18px; 
+            margin-top: 20px; 
+            padding: 15px; 
+            background: #fff5f5; 
+            border: 1px solid #fed7d7;
+            color: #c53030;
+            border-radius: 8px; 
+            display: none; /* 初始隱藏，跑完才顯示 */
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1 style="margin-top: 0; color: #1f2937;">🎲 殘酷平行宇宙：蒙地卡羅交易模擬器</h1>
+        
+        <!-- 故事與原理解說區 -->
+        <div class="story-box">
+            <h3>📖 這是什麼遊戲？我們在模擬什麼？</h3>
+            <p>在華爾街的量化交易圈有一句名言：「在歷史回測的報表上，每個人都是億萬富翁。」<br>
+               但為什麼那些拿著「高勝率策略」去實戰的人，高達 80% 最後會面臨破產？</p>
+            <p><strong>想像一個殘酷的平行宇宙實驗：</strong><br>
+               這裡有 <strong>10 位操盤手</strong>，每個人都拿著 <strong>100 萬本金</strong>，並且完全遵守同一套「勝率高達 61.8%」的量化交易策略，連續交易 100 次。<br>
+               因為勝率大於 50%，從數學的「期望值」來看，大家最後應該都要賺錢對吧？</p>
+            <p><strong>🔍 請你特別觀察：</strong><br>
+               當你點擊下方按鈕時，圖表會畫出這 10 個人在平行宇宙中的「資產變化線」。<br>
+               你會發現，只要這個策略 <span class="highlight">「平均虧損 > 平均獲利（盈虧比不佳）」</span>，即使勝率很高，總會有幾個倒楣鬼因為「運氣不好（連續遇到停損）」，導致資金在半路出現雪崩式的暴跌，這在金融界稱為<strong>「最大回撤 (Max Drawdown, MDD)」</strong>。</p>
+        </div>
+        
+        <!-- 參數控制區 -->
+        <div class="controls">
+            <div class="control-group">
+                <label title="交易 100 次裡面，平均贏幾次？">🎯 勝率 (%)</label>
+                <input type="number" id="winRate" value="61.8" step="0.1">
+            </div>
+            <div class="control-group">
+                <label title="看對的時候，這筆交易可以賺幾趴？">📈 平均獲利 (%)</label>
+                <input type="number" id="avgWin" value="3.9" step="0.1">
+            </div>
+            <div class="control-group">
+                <label title="看錯停損時，連同手續費會賠掉幾趴？">📉 平均虧損 (%)</label>
+                <input type="number" id="avgLoss" value="4.2" step="0.1">
+            </div>
+            <button onclick="runSimulation()">🚀 點擊生成 10 個平行宇宙</button>
+        </div>
+        
+        <!-- 結果顯示區 -->
+        <div id="mdd-result"></div>
+    </div>
+
+    <div class="card">
+        <canvas id="simulationChart"></canvas>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        function runSimulation() {
+            // 取得輸入數值
+            const winRate = parseFloat(document.getElementById('winRate').value) / 100;
+            const avgWin = parseFloat(document.getElementById('avgWin').value) / 100;
+            const avgLoss = parseFloat(document.getElementById('avgLoss').value) / 100;
+            const initialCapital = 1000000;
+            const numTrades = 100;
+            const numSims = 10;
+
+            let datasets = [];
+            let worstMdd = 0;
+            let bankruptCount = 0;
+            let labels = Array.from({length: numTrades + 1}, (_, i) => i);
+
+            // 執行 10 次模擬
+            for (let i = 0; i < numSims; i++) {
+                let capital = initialCapital;
+                let peak = capital;
+                let currentMdd = 0;
+                let data = [capital];
+
+                for (let t = 0; t < numTrades; t++) {
+                    // 產生亂數決定這筆交易賺或賠
+                    if (Math.random() <= winRate) {
+                        capital *= (1 + avgWin);
+                    } else {
+                        capital *= (1 - avgLoss);
+                    }
+                    data.push(capital);
+
+                    // 計算最大回撤 (從歷史高點滑落的百分比)
+                    if (capital > peak) peak = capital;
+                    let drawdown = (peak - capital) / peak;
+                    if (drawdown > currentMdd) currentMdd = drawdown;
+                }
+                
+                // 紀錄全場最慘的回撤
+                if (currentMdd > worstMdd) worstMdd = currentMdd;
+                
+                // 紀錄破產(虧本)人數
+                if (capital < initialCapital) bankruptCount++;
+
+                // 將這條線加入圖表資料中
+                datasets.push({
+                    label: '平行宇宙 ' + (i + 1),
+                    data: data,
+                    borderColor: `hsla(${Math.random() * 360}, 75%, 55%, 0.8)`,
+                    borderWidth: 2,
+                    fill: false,
+                    pointRadius: 0,
+                    tension: 0.2 // 讓線條稍微平滑
+                });
+            }
+
+            // 畫一條 100 萬的「生死基準線」
+            datasets.push({
+                label: '初始本金 (100萬)',
+                data: Array(numTrades + 1).fill(initialCapital),
+                borderColor: 'rgba(0, 0, 0, 0.8)',
+                borderWidth: 3,
+                borderDash: [8, 4],
+                fill: false,
+                pointRadius: 0
+            });
+
+            // 更新並顯示最慘結果與破產人數
+            const resultBox = document.getElementById('mdd-result');
+            resultBox.style.display = 'block';
+            resultBox.innerHTML = `⚠️ <strong>警報：</strong>在這 10 種可能的平行宇宙中，最慘烈的一次「最大回撤(MDD)」高達 <strong>-${(worstMdd * 100).toFixed(2)}%</strong>！<br>且經過 100 次交易後，有 <strong>${bankruptCount}</strong> 人最終虧損低於本金。`;
+
+            // 繪製圖表
+            const ctx = document.getElementById('simulationChart').getContext('2d');
+            if (myChart) myChart.destroy(); // 避免舊圖表重疊
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: labels, datasets: datasets },
+                options: { 
+                    responsive: true, 
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { 
+                        title: { display: true, text: '10 位操盤手連續交易 100 次的總資金曲線', font: { size: 16 } },
+                        tooltip: { callbacks: { label: function(context) { return context.dataset.label + ': $' + Math.round(context.parsed.y).toLocaleString(); } } }
+                    },
+                    scales: { 
+                        y: { 
+                            beginAtZero: false,
+                            title: { display: true, text: '總資產 (新台幣)' }
+                        },
+                        x: {
+                            title: { display: true, text: '交易次數 (0 - 100次)' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 開啟網頁時自動跑一次預設數據
+        window.onload = runSimulation;
+    </script>
+</body>
+</html>
